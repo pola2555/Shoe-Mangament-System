@@ -959,8 +959,9 @@
   user-select: none;
 }
 
-/* The drawer state, at the top of the till. Quiet when a shift is open, loud when not:
-   selling with no shift is allowed but that money belongs to no cash-up. */
+/* Drawn ONLY when no shift is open. Selling without one is allowed, but that money
+   belongs to no cash-up, so the exception is what earns a strip; an open till shows
+   nothing at all. */
 .pos-shift-strip {
   display: flex;
   align-items: center;
@@ -971,11 +972,6 @@
   margin-bottom: var(--spacing-sm);
   border-radius: var(--radius-md);
   font-size: 0.85rem;
-}
-
-.pos-shift-strip--open {
-  background: rgba(34, 197, 94, 0.10);
-  border: 1px solid rgba(34, 197, 94, 0.45);
 }
 
 .pos-shift-strip--closed {

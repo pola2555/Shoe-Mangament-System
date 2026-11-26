@@ -41,7 +41,7 @@ test.afterAll(async ({ browser }) => {
   await page.close();
 });
 
-test('O1 · the till says whether a drawer is open, and opens one', async ({ page }) => {
+test('O1 · the POS warns when no till is open, opens one, then says nothing', async ({ page }) => {
   await page.goto('/');
   const { store } = await world(page);
   await closeAnyShift(page, store.id);
@@ -60,8 +60,22 @@ test('O1 · the till says whether a drawer is open, and opens one', async ({ pag
   await page.getByTestId('pos-shift-float').fill('500');
   await page.getByTestId('pos-shift-open-submit').click();
 
-  await expect(page.getByTestId('pos-shift-open')).toBeVisible({ timeout: 20_000 });
-  await shot(page, 'ops-pos-shift-open');
+  // ONCE IT IS OPEN, NOTHING IS DRAWN.
+  //
+  // The warning exists for the exception. An open till is the ordinary state, and the
+  // strip that used to announce it also printed the drawer total across the counter, so
+  // it is gone: no open strip, and the closed one has cleared.
+  //
+  // Proven two ways, because "no element" passes just as well for a page that failed to
+  // render at all. The API has to confirm a shift really did open.
+  await expect(page.getByTestId('pos-shift-closed')).toHaveCount(0, { timeout: 20_000 });
+  await expect(page.getByTestId('pos-shift-open')).toHaveCount(0);
+
+  const cur = await api(page, 'GET', '/shifts/current', { params: { store_id: store.id } });
+  expect(cur.body?.data?.id, 'a shift should be open by now').toBeTruthy();
+  expect(money(cur.body.data.position.expected_cash), 'the 500 float should have landed').toBe(500);
+
+  await shot(page, 'ops-pos-after-shift-open');
 });
 
 test('O2 · the cash-up will not show the expected figure before a count is typed', async ({ page }) => {

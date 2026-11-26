@@ -1,12 +1,11 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { shiftsAPI } from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import { useTranslation } from '../../i18n/i18nContext';
 
 /**
- * Whether this till has a drawer open, shown where a cashier will actually see it.
+ * Warns the cashier when this till has NO drawer open, and lets them open one.
  *
  * SELLING WITHOUT A SHIFT IS ALLOWED
  *
@@ -14,8 +13,10 @@ import { useTranslation } from '../../i18n/i18nContext';
  * trade. But that money then belongs to no cash-up and nothing checks it, so the state
  * has to be visible at the till rather than discovered a week later in a report.
  *
- * Hence: a quiet strip when a shift is open, and a loud one with a button when it is
- * not. Opening takes one number — what is in the drawer right now.
+ * Hence a strip in that case only, with a button; opening takes one number — what is in
+ * the drawer right now. An open till renders nothing: it is the ordinary state, there is
+ * nothing to act on, and the banner that used to announce it also put the drawer total
+ * on a screen that faces the counter.
  */
 export default function ShiftBanner({ storeId, onChange }) {
   const { t } = useTranslation();
@@ -58,19 +59,18 @@ export default function ShiftBanner({ storeId, onChange }) {
 
   if (loading || !storeId) return null;
 
-  if (shift) {
-    return (
-      <div className="pos-shift-strip pos-shift-strip--open" data-testid="pos-shift-open">
-        <span>
-          {t('shifts.open_here', {
-            number: shift.shift_number,
-            amount: (Math.round((shift.position?.expected_cash || 0) * 100) / 100).toLocaleString(),
-          })}
-        </span>
-        <Link className="btn btn-sm btn-secondary" to="/shifts">{t('shifts.go_to_till')}</Link>
-      </div>
-    );
-  }
+  // AN OPEN TILL DRAWS NOTHING.
+  //
+  // This used to be a green strip naming the shift and printing the drawer total. Two
+  // things were wrong with it: an open till is the ordinary state, so a banner that is
+  // on screen all day stops being read; and the POS screen faces the counter, so that
+  // total sat in front of whoever was being served. Removed on request. The till page
+  // is one click away in the menu and still holds the figure and the cash-up.
+  //
+  // The component is NOT removed with it. POSPage reads the shift back through onChange
+  // to decide whether a sale needs a seller passcode, so this still has work to do with
+  // nothing to show.
+  if (shift) return null;
 
   return (
     <div className="pos-shift-strip pos-shift-strip--closed" data-testid="pos-shift-closed">
