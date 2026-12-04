@@ -2,10 +2,17 @@ const db = require('../../config/database');
 const AppError = require('../../utils/AppError');
 const { generateUUID } = require('../../utils/generateCodes');
 const { paginate, wantsPage } = require('../../utils/paginate');
+const { summariseSales, paidSelect, outstandingSelect } = require('../../utils/customerBalance');
 
 class CustomersService {
   async list({ search, page, limit, paginate: wantPage } = {}) {
-    let query = db('customers').orderBy('name', 'asc');
+    // `outstanding` on every row, so "who owes me money" is answerable by looking at
+    // the book rather than by opening fifty profiles one at a time. It is a correlated
+    // subquery, so this stays a single query; paginate() strips the SELECT for its
+    // COUNT, so the count is unaffected by it.
+    let query = db('customers')
+      .select('customers.*', outstandingSelect(db))
+      .orderBy('name', 'asc');
     if (search) {
       const safeSearch = search.replace(/[%_\\]/g, '\\$&');
       query = query.where(function () {
@@ -25,12 +32,34 @@ class CustomersService {
     const customer = await db('customers').where('id', id).first();
     if (!customer) throw new AppError('Customer not found', 404);
 
-    // Fetch purchase history
-    customer.sales = await db('sales').whereNull('sales.voided_at')
+    // Purchase history, carrying what has actually been paid against each sale.
+    //
+    // WHETHER THIS PERSON OWES ANYTHING IS THE QUESTION THE PROFILE EXISTS TO ANSWER.
+    // It used to list sale totals alone, so a sale taken entirely on account looked
+    // exactly like one paid in cash, and the only screen in the app that knew the
+    // difference was the POS — after you had already picked the customer.
+    //
+    // `paid` is a correlated subquery, not a join: a sale settled in three instalments
+    // is three payment rows, and joining them would multiply the sale's own figures by
+    // three before anything was summed.
+    const saleRows = await db('sales').whereNull('sales.voided_at')
       .join('stores', 'sales.store_id', 'stores.id')
       .where('customer_id', id)
-      .select('sales.*', 'stores.name as store_name')
+      .select('sales.*', 'stores.name as store_name', paidSelect(db))
       .orderBy('sales.created_at', 'desc');
+
+    // Summarised by the shared util, which is what the POS asks too, so the two screens
+    // cannot quote different debt for the same person.
+    //
+    // Deliberately NOT store-scoped, because the history above never has been: the
+    // total has to describe the sales actually listed beside it, or the profile shows
+    // an unpaid sale under a headline saying nothing is owed.
+    const balance = summariseSales(saleRows);
+    customer.sales = balance.sales;
+    customer.balance = {
+      outstanding: balance.outstanding,
+      unpaid_count: balance.unpaid_count,
+    };
 
     // Fetch items for each sale with product, color, size, and color image
     if (customer.sales.length > 0) {

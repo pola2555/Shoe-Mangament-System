@@ -637,7 +637,12 @@
     "total_purchases": "Total Purchases",
     "total_spent": "Total Spent",
     "no_customers": "No customers found",
-    "search_placeholder": "Search by name, phone..."
+    "search_placeholder": "Search by name, phone...",
+    "owes": "Owes",
+    "owes_across": "across {count} unpaid sale(s)",
+    "settled": "Nothing owed",
+    "paid": "Paid",
+    "due": "Due"
   },
   "returns": {
     "title": "Returns",

@@ -2,6 +2,7 @@ const db = require('../../config/database');
 const AppError = require('../../utils/AppError');
 const { generateUUID, generateDocumentNumber } = require('../../utils/generateCodes');
 const { applyStoreScope } = require('../../utils/storeScope');
+const { customerBalance } = require('../../utils/customerBalance');
 const { paginate, wantsPage } = require('../../utils/paginate');
 const { capabilities } = require('../../utils/schemaCapabilities');
 const { colorImageLateral } = require('../inventory/inventory.service');
@@ -829,31 +830,9 @@ class SalesService {
    * Voided sales are excluded: they did not happen, so nobody owes anything for them.
    */
   async customerBalance(customerId, { store_id, store_ids } = {}) {
-    const query = db('sales')
-      .leftJoin('stores', 'stores.id', 'sales.store_id')
-      .where('sales.customer_id', customerId)
-      .whereNull('sales.voided_at')
-      .select(
-        'sales.id', 'sales.sale_number', 'sales.created_at', 'sales.final_amount',
-        'sales.refunded_amount', 'stores.name as store_name',
-        db.raw('COALESCE((SELECT SUM(amount) FROM sale_payments sp WHERE sp.sale_id = sales.id), 0) as paid')
-      )
-      .orderBy('sales.created_at', 'desc');
-    applyStoreScope(query, 'sales.store_id', { store_id, store_ids });
-
-    const rows = await query;
-    const sales = rows.map((r) => {
-      const due = Math.round((parseFloat(r.final_amount) - parseFloat(r.paid)) * 100) / 100;
-      return { ...r, final_amount: parseFloat(r.final_amount), paid: parseFloat(r.paid), due };
-    });
-    const unpaid = sales.filter((s) => s.due > 0.01);
-
-    return {
-      outstanding: Math.round(unpaid.reduce((n, s) => n + s.due, 0) * 100) / 100,
-      unpaid_count: unpaid.length,
-      unpaid_sales: unpaid,
-      sales,
-    };
+    // The arithmetic lives in utils/customerBalance so the POS and the customer profile
+    // cannot quote different debt for the same person.
+    return customerBalance(db, customerId, { store_id, store_ids });
   }
 
   async addPayment(saleId, paymentData) {

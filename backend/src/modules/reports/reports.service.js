@@ -2,6 +2,7 @@ const db = require('../../config/database');
 const { applyStoreScope } = require('../../utils/storeScope');
 const { businessDayStart, businessDayBoundary, applyDateRange, defaultRange, addDays } = require('../../utils/dateRange');
 const { suppliersWithOutstandingBalance } = require('../../utils/supplierBalance');
+const { totalOutstandingQuery } = require('../../utils/customerBalance');
 // One definition of "cash with no cash-up", shared with the till strip. shifts.service
 // pulls in nothing from here, so this import is one-directional and safe.
 const { applyUnassignedCash } = require('../shifts/shifts.service');
@@ -260,6 +261,13 @@ class ReportsService {
       .select(db.raw('COALESCE(SUM(amount - paid_amount), 0) as total'));
     applyStoreFilter(loansQuery, 'store_id');
 
+    // 3c. Money customers owe the shop — goods out of the door against a promise.
+    // Store-filtered like the loans beside it, and like them NOT date-filtered: a debt
+    // from March is still owed today, and a total that shrank when you narrowed the
+    // report window would be actively misleading.
+    const customerCreditQuery = totalOutstandingQuery(db);
+    applyStoreFilter(customerCreditQuery, 'sales.store_id');
+
     // 4. Supplier/Dealer Balances (Global typically) + Inventory Valuation
     const valQuery = db('inventory_items').where('status', 'in_stock').sum('cost as total');
     applyStoreFilter(valQuery, 'store_id');
@@ -340,7 +348,7 @@ class ReportsService {
     // --- Single round-trip for all of the above ---
     const [
       inventoryResult, salesResult, profitData, actualProfitData,
-      expensesResult, loansResult, valResult, pendingTransfers,
+      expensesResult, loansResult, customerCreditResult, valResult, pendingTransfers,
       salesTrend, profitTrend, storePerf, paymentsPerf, topProducts, lowStock,
     ] = await Promise.all([
       inventoryQuery.first(),
@@ -349,6 +357,7 @@ class ReportsService {
       actualProfitQuery.first(),
       expensesQuery.first(),
       loansQuery.first(),
+      customerCreditQuery.first(),
       valQuery.first(),
       pendingTransfersQuery.first(),
       trendQuery,
@@ -395,6 +404,7 @@ class ReportsService {
         aov: parseFloat(aov.toFixed(2)),
         total_expenses: parseFloat(expensesResult.total) || 0,
         total_loans_outstanding: parseFloat(loansResult.total) || 0,
+        customer_credit_outstanding: parseFloat(customerCreditResult?.total) || 0,
       },
       charts: {
         trend: finalTrend,
@@ -1249,11 +1259,19 @@ class ReportsService {
     if (drawer) out.push(...drawer);
 
     // ---- money owed ----------------------------------------------------------
-    if (dash?.customer_credit_outstanding > 0) {
+    //
+    // This read `dash?.customer_credit_outstanding` and getDashboardStats returns
+    // `{ metrics, charts, leaderboards }` — so the figure was looked for one level
+    // above where any metric lives, and nothing computed it in the first place. The
+    // condition was `undefined > 0`, which is false, so this insight had never once
+    // appeared. Both halves are fixed: the metric exists now, and this reads it where
+    // it actually is.
+    const customerCredit = dash?.metrics?.customer_credit_outstanding || 0;
+    if (customerCredit > 0) {
       add('info', 'customer_credit',
-        `${Math.round(dash.customer_credit_outstanding).toLocaleString()} EGP is owed by customers`,
+        `${Math.round(customerCredit).toLocaleString()} EGP is owed by customers`,
         'Sales taken on account that have not been settled.',
-        dash.customer_credit_outstanding);
+        customerCredit);
     }
 
     const rank = { critical: 0, warning: 1, good: 2, info: 3 };

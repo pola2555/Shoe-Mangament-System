@@ -637,7 +637,12 @@
     "total_purchases": "إجمالي المشتريات",
     "total_spent": "إجمالي الإنفاق",
     "no_customers": "لا يوجد عملاء",
-    "search_placeholder": "بحث بالاسم أو الهاتف..."
+    "search_placeholder": "بحث بالاسم أو الهاتف...",
+    "owes": "مستحق عليه",
+    "owes_across": "في {count} عملية بيع غير مسددة",
+    "settled": "لا يوجد مستحق",
+    "paid": "مدفوع",
+    "due": "متبقي"
   },
   "returns": {
     "title": "المرتجعات",
