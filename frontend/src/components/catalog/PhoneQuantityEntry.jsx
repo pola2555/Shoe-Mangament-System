@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { formatSize } from '../../utils/variantFormat';
 import ColorChips from './ColorChips';
 import ColorThumb from './ColorThumb';
+import QuantityStepper from '../common/QuantityStepper';
 import './PhoneGrid.css';
 
 /**
@@ -67,11 +68,6 @@ export default function PhoneQuantityEntry({
     if (!raw || !Number.isFinite(n) || n <= 0) delete next[keyOf(sz)];
     else next[keyOf(sz)] = String(Math.min(n, 9999));
     setGrid(next);
-  };
-
-  const bump = (sz, by) => {
-    const n = parseInt(valueOf(sz), 10) || 0;
-    setValue(sz, String(Math.max(0, n + by)));
   };
 
   const clearColour = () => {
@@ -197,27 +193,14 @@ export default function PhoneQuantityEntry({
               className={`phone-size-row ${n > 0 ? 'phone-size-row--filled' : ''}`}
               data-testid={`phone-size-${sz.value ?? 'one'}`}>
               <span className="phone-size-row__label">{label(sz)}</span>
-              <span className="phone-step">
-                <button type="button" className="phone-step__btn" disabled={n <= 0}
-                  aria-label={`${t('common.remove')} ${label(sz)}`}
-                  onClick={() => bump(sz, -1)}>−</button>
-                <input
-                  type="number"
-                  // The phone keypad, not the full keyboard. `type=number` alone is
-                  // inconsistent across Android browsers; inputMode is what actually
-                  // decides it, and these fields take nothing but digits.
-                  inputMode="numeric"
-                  pattern="[0-9]*"
-                  min="0"
-                  className="form-input phone-step__input intake-cell"
-                  data-testid={`phone-qty-${sz.value ?? 'one'}`}
-                  value={v}
-                  onChange={(e) => setValue(sz, e.target.value)}
-                />
-                <button type="button" className="phone-step__btn"
-                  aria-label={`${t('common.add')} ${label(sz)}`}
-                  onClick={() => bump(sz, 1)}>+</button>
-              </span>
+              <QuantityStepper
+                value={v}
+                onChange={(raw) => setValue(sz, raw)}
+                addLabel={`${t('common.add')} ${label(sz)}`}
+                removeLabel={`${t('common.remove')} ${label(sz)}`}
+                inputClassName="intake-cell"
+                inputTestId={`phone-qty-${sz.value ?? 'one'}`}
+              />
             </div>
           );
         })}

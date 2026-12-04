@@ -1,0 +1,66 @@
+/* ============================================================
+   QUANTITY STEPPER
+
+   A number you tap rather than type. Lifted out of the phone stock sheet so the
+   box-items form can use the same control: two places that look and behave
+   identically because they are the same component, not because someone kept two
+   copies in step.
+
+   44px is the tap target, not a style choice — below that the thumb misses, and
+   the whole point of the control is that tapping beats typing for the ones and
+   twos that make up most entries.
+   ============================================================ */
+
+.qty-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.qty-step__btn {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+  border-radius: var(--radius-md, 8px);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-hover, var(--color-bg-base));
+  color: var(--color-text-primary);
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  /* Tapping + repeatedly must not select the glyph and pop a text handle. */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.qty-step__btn:disabled { opacity: 0.4; cursor: default; }
+.qty-step__btn:active:not(:disabled) { background: var(--color-primary); color: #fff; }
+
+.qty-step__input {
+  width: 62px;
+  height: 44px;
+  text-align: center;
+  font-size: 1rem;
+  font-weight: 700;
+  padding: 0 4px;
+}
+
+/*
+ * The compact variant, for a stepper that has to live inside a table cell.
+ *
+ * The box-items form is a real table with a size column, a quantity column and
+ * three conversion columns. A full-width stepper in that row pushes the table
+ * wider than the phone, which trades a typing problem for a scrolling one. The
+ * buttons stay at the 44px tap height and lose width instead, because height is
+ * what the thumb actually needs here.
+ */
+.qty-step--compact { gap: 2px; }
+.qty-step--compact .qty-step__btn { width: 36px; }
+
+/* 56px, not 48: `type=number` draws its own spinner inside the field on desktop
+   browsers, which eats about 13px of the right-hand side. At 48px a three-digit
+   quantity — an ordinary enough box — was running into it. */
+.qty-step--compact .qty-step__input { width: 56px; }

@@ -6,6 +6,8 @@ import toast from 'react-hot-toast';
 import { formatSize, compareSize, formatColor } from '../../utils/variantFormat';
 import { today } from '../../utils/dates';
 import useProductCategory from '../../hooks/useProductCategory';
+import useIsNarrow from '../../hooks/useIsNarrow';
+import QuantityStepper from '../../components/common/QuantityStepper';
 import SizeValueInput from '../../components/catalog/SizeValueInput';
 import SizeRunPicker from '../../components/catalog/SizeRunPicker';
 import SearchableSelect from '../../components/common/SearchableSelect';
@@ -24,6 +26,8 @@ export default function PurchaseDetailPage() {
   const { hasPermission, filterStores } = useAuth();
   const canWrite = hasPermission('purchases', 'write');
   const { t, locale } = useTranslation();
+  // Drives the tappable quantity stepper in the box-items rows; see that cell.
+  const isNarrow = useIsNarrow();
 
   const [invoice, setInvoice] = useState(null);
   const [products, setProducts] = useState([]);
@@ -1040,7 +1044,10 @@ export default function PurchaseDetailPage() {
                                         ? ` (${editingCategory.prefix || editingCategory.suffix})` : ''} *
                                     </th>
                                   )}
-                                  <th style={{width: 60, padding: '0.5rem'}}>{t('common.quantity')} *</th>
+                                  {/* The stepper needs room the bare input did not.
+                                      Still inside the table's 600px minimum, so this
+                                      widens a column rather than the table. */}
+                                  <th style={{width: isNarrow ? 140 : 60, padding: '0.5rem'}}>{t('common.quantity')} *</th>
                                   {/* Shoe conversions only mean something on a shoe. */}
                                   {editingCategory.hasSizes && editingCategory.isNumeric && (
                                     <>
@@ -1068,8 +1075,33 @@ export default function PurchaseDetailPage() {
                                       </td>
                                     )}
                                     <td style={{padding: '0.2rem 0.5rem'}}>
-                                      <input className="form-input" required type="number" min="1" value={item.quantity} style={{ padding: '0.4rem', minWidth: 40 }}
-                                        onChange={(e) => updateSizeRow(gIdx, rowIdx, 'quantity', e.target.value)} />
+                                      {/* TAPPABLE ON A PHONE, TYPED ON A DESKTOP.
+                                          Unpacking a delivery is ones and twos per
+                                          size, and tapping beats typing for those
+                                          without raising the keyboard over the row.
+                                          The same control as the stock sheet, so the
+                                          two cannot drift apart.
+
+                                          Narrow only: the stepper is three controls
+                                          wide, and on a desktop this table already has
+                                          a size column and three conversion columns to
+                                          fit. A floor of 1, not 0 — a box item with no
+                                          quantity is an incomplete row, so the row is
+                                          deleted rather than zeroed. */}
+                                      {isNarrow ? (
+                                        <QuantityStepper
+                                          compact
+                                          required
+                                          min={1}
+                                          value={item.quantity}
+                                          onChange={(raw) => updateSizeRow(gIdx, rowIdx, 'quantity', raw)}
+                                          addLabel={t('common.add')}
+                                          removeLabel={t('common.remove')}
+                                        />
+                                      ) : (
+                                        <input className="form-input" required type="number" min="1" value={item.quantity} style={{ padding: '0.4rem', minWidth: 40 }}
+                                          onChange={(e) => updateSizeRow(gIdx, rowIdx, 'quantity', e.target.value)} />
+                                      )}
                                     </td>
                                     {/* A US/UK/CM conversion only means something
                                         on a shoe. A sock has no US size. */}

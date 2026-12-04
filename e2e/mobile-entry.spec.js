@@ -485,3 +485,74 @@ test('M10 · no screen in the entry flow shows a raw translation key', async ({ 
   raw = await rawKeysOnScreen(page);
   expect(raw, `untranslated keys on the stock sheet list: ${raw.join(', ')}`).toEqual([]);
 });
+
+test('M11 \u00b7 box items take a quantity by tapping, like the stock sheet', async ({ page }) => {
+  await page.goto('/');
+
+  // BUILD THE FIXTURE. A box only exists inside an invoice, and an invoice needs a
+  // supplier, so hunting for a suitable one in today's database would make this a test
+  // of the data rather than of the screen.
+  const suppliers = await api(page, 'GET', '/suppliers');
+  const supplierId = suppliers.body.data[0]?.id;
+  test.skip(!supplierId, 'no supplier to raise an invoice against');
+
+  const stores = await api(page, 'GET', '/stores');
+  const inv = await api(page, 'POST', '/purchases/invoices', {
+    body: {
+      supplier_id: supplierId, total_amount: 1000,
+      invoice_date: '2026-09-01', notes: 'e2e phone box items',
+    },
+  });
+  expect(inv.status, JSON.stringify(inv.body)).toBe(201);
+  const invoiceId = inv.body.data.id;
+
+  try {
+    const box = await api(page, 'POST', `/purchases/invoices/${invoiceId}/boxes`, {
+      body: {
+        product_id: ctx.productId, cost_per_item: 100, total_items: 6,
+        destination_store_id: stores.body.data[0].id,
+      },
+    });
+    expect(box.status, JSON.stringify(box.body)).toBe(201);
+
+    await page.goto(`/purchases/${invoiceId}`);
+    await page.getByRole('button', { name: /^\+?\s*(edit|box items)/i }).first().click();
+
+    const step = page.locator('.qty-step').first();
+    await expect(step).toBeVisible({ timeout: 20_000 });
+
+    const input = step.locator('input');
+    const plus = step.getByRole('button', { name: /add/i });
+    const minus = step.getByRole('button', { name: /remove/i });
+
+    // From empty, + starts at one. A box item with no quantity is an incomplete row,
+    // so there is no zero to step through on the way up.
+    await plus.click();
+    await expect(input).toHaveValue('1');
+
+    // And it will not go below that floor: the row is deleted, never zeroed. This is
+    // the one place the box form deliberately differs from the stock sheet, where an
+    // empty cell simply means "none of this size".
+    await expect(minus).toBeDisabled();
+
+    await plus.click();
+    await plus.click();
+    await expect(input).toHaveValue('3');
+    await minus.click();
+    await expect(input).toHaveValue('2');
+
+    // Typing is still there, for the box of twelve — and three digits, because the
+    // field is narrow in this variant and `type=number` draws its own spinner inside
+    // it. A quantity that does not fit its box is worse than no stepper at all.
+    await input.fill('144');
+    await expect(input).toHaveValue('144');
+
+    // And it is big enough to hit with a thumb, which is the entire point of swapping
+    // a bare number field for this.
+    expect(await tinyTargets(page, '.qty-step')).toEqual([]);
+
+    await shot(page, 'phone-box-items-stepper');
+  } finally {
+    await api(page, 'DELETE', `/purchases/invoices/${invoiceId}`).catch(() => {});
+  }
+});
