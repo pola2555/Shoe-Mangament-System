@@ -162,6 +162,44 @@ test('a box can be duplicated, items and all, without inventing stock', async ({
   await api(page, 'DELETE', `/purchases/boxes/${copy.body.data.id}`);
 });
 
+test('THE BUG: duplicating a box from the page shows the copy, not an error', async ({ page }) => {
+  test.skip(!ctx.invoiceId, 'no supplier');
+
+  // THE TEST ABOVE PASSED ALL ALONG. That is the point of this one.
+  //
+  // The endpoint was never broken: it created the copy and answered 201. The PAGE was
+  // broken — on success it called fetchInvoice(), a function defined nowhere in the
+  // app. The ReferenceError was thrown inside the handler's try, caught by its catch,
+  // and shown to the user as "duplicating the box failed", while the copy sat in the
+  // database. It only appeared if you reloaded by hand.
+  //
+  // An API-level test cannot see any of that, so this drives the button.
+  await page.goto(`/purchases/${ctx.invoiceId}`);
+
+  const dupButtons = page.locator('[data-testid^="duplicate-box-"]');
+  await expect(dupButtons.first()).toBeVisible({ timeout: 30_000 });
+  const before = await dupButtons.count();
+
+  const boxes = await api(page, 'GET', `/purchases/invoices/${ctx.invoiceId}`);
+  const idsBefore = new Set((boxes.body.data.boxes || []).map((b) => b.id));
+
+  await page.getByTestId(`duplicate-box-${[...idsBefore][0]}`).click();
+
+  // The copy must appear WITHOUT a reload. This is the assertion the bug failed: the
+  // row count stayed put because the refresh never ran.
+  await expect(dupButtons).toHaveCount(before + 1, { timeout: 20_000 });
+
+  // And the user must not be told it failed. "Box duplicated" is expected; a bare
+  // "Error" toast is the exact symptom that was reported.
+  await expect(page.getByText('Box duplicated')).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText(/^Error$/)).toHaveCount(0);
+
+  // Clean up whichever box is new.
+  const after = await api(page, 'GET', `/purchases/invoices/${ctx.invoiceId}`);
+  const made = (after.body.data.boxes || []).find((b) => !idsBefore.has(b.id));
+  if (made) await api(page, 'DELETE', `/purchases/boxes/${made.id}`).catch(() => {});
+});
+
 // ---------------------------------------------------------------- notifications
 
 test('the bell can be cleared without losing the history', async ({ page }) => {

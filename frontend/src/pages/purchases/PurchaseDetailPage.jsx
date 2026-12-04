@@ -432,13 +432,24 @@ export default function PurchaseDetailPage() {
   };
 
   const handleDuplicateBox = async (boxId) => {
+    // THE CATCH COVERS THE REQUEST, AND NOTHING AFTER IT.
+    //
+    // This used to wrap the refresh too, and the refresh called `fetchInvoice()` — a
+    // function that does not exist anywhere in this app. The ReferenceError landed in
+    // the catch, so the user was told the duplicate had failed while the copy sat in
+    // the database, invisible until the page was reloaded by hand.
+    //
+    // Keeping the boundary here means a refresh that fails can never again be reported
+    // as a duplicate that failed. They are different facts and the user acts on them
+    // differently: one is "try again", the other is "you already have it".
     try {
       await purchasesAPI.duplicateBox(boxId);
-      toast.success(t('purchases.box_duplicated'));
-      fetchInvoice();
     } catch (err) {
       toast.error(err.response?.data?.message || t('common.error'));
+      return;
     }
+    toast.success(t('purchases.box_duplicated'));
+    fetchAll();
   };
 
   const handleSaveBoxAll = async () => {

@@ -24,7 +24,8 @@
     "check:sales": "node backend/scripts/check-sales.js",
     "check:i18n": "node frontend/scripts/check-i18n.js",
     "check:box-cost": "node backend/scripts/check-box-cost.js",
-    "check:errors": "node backend/scripts/check-error-handler.js"
+    "check:errors": "node backend/scripts/check-error-handler.js",
+    "check:undefined": "node frontend/scripts/check-undefined-calls.js"
   },
   "devDependencies": {
     "@playwright/test": "^1.62.1",
